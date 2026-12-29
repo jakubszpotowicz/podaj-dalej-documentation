@@ -1,6 +1,6 @@
 # ADR-009: Przechowywanie zdjęć w MinIO
 
-- **Status:** Zaakceptowana
+- **Status:** Zastąpiona przez ADR-016
 - **Data:** 2026-10-28
 - **Autorzy:** Michał Olszowy, Jakub Szpotowicz, Nikola Pisarska
 

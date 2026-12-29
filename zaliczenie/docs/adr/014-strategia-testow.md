@@ -51,3 +51,8 @@ Testy na bazie innej niż produkcyjna dawałyby fałszywe poczucie bezpieczeńst
 ### Negatywne
 
 - [-] Dłuższy czas pipeline'u CI.
+
+
+## Notatka wdrożeniowa po ADR-016 (2026-12-21)
+
+W opisie rozważanej opcji testów integracyjnych występuje historyczna wzmianka o MinIO. Nie jest to aktualny wybór magazynu. Zgodnie z ADR-016 testy integracyjne operacji object storage mają używać RustFS. Strategia xUnit, Testcontainers, PostgreSQL/PostGIS, Vitest i Testing Library pozostaje bez zmian.

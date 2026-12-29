@@ -59,3 +59,8 @@ Compose daje powtarzalne środowisko przy minimalnym nakładzie i jest wymagany 
 ### Negatywne
 
 - [-] Sekret klienta Google OAuth każdy dodaje lokalnie do `.env`; nie trafia do repozytorium.
+
+
+## Notatka wdrożeniowa po ADR-016 i ADR-018 (2026-12-21)
+
+ADR-015 nadal rozstrzyga wybór Docker Compose. Wzmianka o MinIO w historycznym kontekście i rozważanej konfiguracji nie opisuje aktualnej listy usług. Aktualny zestaw usług to `api`, `web`, `postgres` z PostGIS, `rustfs` i `mailpit` zgodnie z ADR-016, ADR-018 oraz NFR-18. Decyzja o użyciu Docker Compose nie ulega zmianie.

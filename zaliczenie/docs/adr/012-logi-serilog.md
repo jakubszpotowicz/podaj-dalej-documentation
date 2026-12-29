@@ -1,6 +1,6 @@
 # ADR-012: Zapis logów aplikacji w PostgreSQL przez Serilog
 
-- **Status:** Zaakceptowana
+- **Status:** Zastąpiona przez ADR-017
 - **Data:** 2026-10-28
 - **Autorzy:** Michał Olszowy, Jakub Szpotowicz, Nikola Pisarska
 

@@ -26,10 +26,11 @@ System to webowa platforma, na której użytkownicy oddają za darmo, wymieniaj�
 | Baza danych | PostgreSQL + PostGIS, Entity Framework Core (Npgsql + NetTopologySuite) |
 | Uwierzytelnianie | ASP.NET Core Identity, Google OAuth 2.0 / OpenID Connect |
 | Czas rzeczywisty | SignalR (transport WebSocket) |
-| Zdjęcia | MinIO (API zgodne z S3) |
+| Zdjęcia | RustFS (lokalny magazyn obiektowy zgodny z API S3) |
 | Mapa | Leaflet + OpenStreetMap (react-leaflet), geokodowanie Nominatim |
 | Testy | xUnit (backend), Vitest (frontend) |
 | Wdrożenie | Docker, Docker Compose |
+| E-mail | Mailpit lokalnie i w testach; zewnętrzny dostawca przez `IEmailSender` opcjonalnie dla środowiska publicznego |
 | Dokumentacja API | OpenAPI 3.1 |
 
 ## 2. Założenia funkcjonalne
@@ -80,7 +81,7 @@ Wymagania podzielono na 10 modułów i opatrzono priorytetem według metody MoSC
 | FR-33 | Właściciel akceptuje lub odrzuca propozycję (z opcjonalnym powodem); proponujący może ją wycofać do czasu decyzji. | M |
 | FR-34 | Akceptacja propozycji odbioru lub wymiany rezerwuje ofertę i automatycznie odrzuca pozostałe oczekujące propozycje do niej. | M |
 | FR-35 | Akceptacja wypożyczenia tworzy wypożyczenie z **planowaną datą zwrotu** równą końcowi wnioskowanego okresu. | M |
-| FR-36 | Strony potwierdzają przekazanie i (dla wypożyczeń) zwrot; potwierdzenie obu stron kończy transakcję. | M |
+| FR-36 | Dla oddania obie strony potwierdzają przekazanie/odbiór; przy wymianie każda strona osobno potwierdza przekazanie swojego przedmiotu; przy wypożyczeniu obie strony potwierdzają wydanie/odbiór oraz zwrot. Transakcja kończy się dopiero po zarejestrowaniu wymaganych potwierdzeń obu stron. Jeżeli brakuje potwierdzenia, transakcja pozostaje w toku i nie jest automatycznie zamykana. | M |
 | FR-37 | Każda strona może anulować transakcję przed przekazaniem; oferta wraca wtedy do statusu aktywna. | S |
 
 Przebieg stanów propozycji i transakcji pokazuje diagram w [architektura.md](architektura.md).
@@ -89,8 +90,8 @@ Przebieg stanów propozycji i transakcji pokazuje diagram w [architektura.md](ar
 
 | ID | Wymaganie | Priorytet |
 | --- | --- | --- |
-| FR-40 | Po akceptacji propozycji powstaje rozmowa dostępna tylko dla dwóch stron transakcji. | M |
-| FR-41 | Wiadomości dostarczane w czasie rzeczywistym (SignalR/WebSocket), zapisywane w bazie, z historią ładowaną stronicowo. | M |
+| FR-40 | Zalogowany użytkownik może rozpocząć prywatną rozmowę z właścicielem oferty przed złożeniem propozycji. Rozmowa jest dostępna wyłącznie właścicielowi i zainteresowanemu. Po akceptacji propozycji dotyczącej tej oferty istniejąca rozmowa zostaje powiązana z transakcją i jest kontynuowana; jeśli rozmowa nie istniała, system tworzy ją automatycznie. Dla pary użytkowników i oferty istnieje jedna rozmowa. | M |
+| FR-41 | Wiadomości są dostarczane w czasie rzeczywistym (SignalR/WebSocket), zapisywane w bazie, a historia rozmowy jest ładowana stronicowo. | M |
 | FR-42 | Wskaźnik nieprzeczytanych wiadomości i znacznik przeczytania. | S |
 | FR-43 | Wskaźnik „pisze…” i status online. | C |
 
@@ -100,7 +101,11 @@ Przebieg stanów propozycji i transakcji pokazuje diagram w [architektura.md](ar
 | --- | --- | --- |
 | FR-50 | System przypomina obu stronom o zwrocie 2 dni i 1 dzień przed planowaną datą, oraz w dniu zwrotu. | M |
 | FR-51 | Po przekroczeniu terminu wypożyczenie dostaje status „po terminie”, a strony codzienne przypomnienie. | M |
-| FR-52 | Powiadomienia w aplikacji (na żywo przez SignalR) i e-mailem: nowa propozycja, decyzja, nowa wiadomość, przypomnienie o zwrocie. | M |
+| FR-52 | Powiadomienia w aplikacji (na żywo przez SignalR) i e-mailem: aktywacja konta, reset hasła, nowa propozycja, decyzja, nowa wiadomość, przypomnienie o zwrocie. W środowisku lokalnym i testowym e-maile są wysyłane do Mailpit; rzeczywisty dostawca zewnętrzny może być skonfigurowany dla środowiska publicznego. | M |
+| FR-53 | Użytkownik, który ma co najmniej jedno wypożyczenie po terminie i niepotwierdzony zwrot, nie może składać nowych propozycji wypożyczenia do czasu potwierdzenia zwrotu wszystkich zaległych przedmiotów. Ograniczenie nie blokuje przeglądania ofert, wystawiania ofert, oddawania ani wymiany. | M |
+| FR-54 | Administrator może ręcznie uchylić ograniczenie wypożyczania po rozpatrzeniu sprawy i podaniu uzasadnienia; operacja jest zapisywana w dzienniku audytu. | S |
+
+**Środowiska e-mail:** lokalnie i w testach aplikacja wysyła wiadomości przez SMTP do Mailpit, gdzie można sprawdzić treść i linki aktywacyjne/resetujące. Mailpit nie dostarcza wiadomości do prawdziwych skrzynek. Jeżeli demonstracja lub wymaganie prowadzącego wymaga rzeczywistej dostawy zewnętrznej, należy skonfigurować dostawcę przez `IEmailSender` (np. Resend) i zweryfikowaną domenę.
 
 ### 2.7 Oceny
 
@@ -132,7 +137,7 @@ Przebieg stanów propozycji i transakcji pokazuje diagram w [architektura.md](ar
 | FR-91 | Administrator zarządza drzewem kategorii (dodaj, zmień nazwę, dezaktywuj; bez twardego usuwania używanych kategorii). | M |
 | FR-92 | Administrator obsługuje kolejkę zgłoszeń naruszeń: przegląd, decyzja (odrzuć, ukryj ofertę, zablokuj użytkownika), notatka. | M |
 | FR-93 | Administrator ukrywa i przywraca niewłaściwe oferty; ukryta oferta znika z wyszukiwania, a właściciel widzi powód. | M |
-| FR-94 | Administrator przegląda logi aplikacji z filtrowaniem po poziomie, czasie, użytkowniku i identyfikatorze żądania. | M |
+| FR-94 | Administrator przegląda logi techniczne zapisane w PostgreSQL (Warning, Error, Fatal) z filtrowaniem po poziomie, czasie, użytkowniku i identyfikatorze żądania. Pełniejsze logi Information są dostępne w logach kontenera. | M |
 | FR-95 | Każda akcja administratora trafia do dziennika audytu (kto, co, kiedy). | M |
 
 ### 2.11 Poza zakresem (Won't have)
@@ -140,7 +145,7 @@ Przebieg stanów propozycji i transakcji pokazuje diagram w [architektura.md](ar
 - Płatności, kaucje i opłaty za wypożyczenie.
 - Natywne aplikacje mobilne i powiadomienia push poza przeglądarką.
 - Organizacja dostawy kurierem.
-- Czat przed akceptacją propozycji oraz rozmowy grupowe.
+- Rozmowy grupowe; rozmowy 1:1 przed złożeniem propozycji są dostępne zgodnie z FR-40.
 - Interfejs w innych językach niż polski.
 
 ## 3. Założenia niefunkcjonalne
@@ -154,19 +159,19 @@ Wartości liczbowe dobrano do skali projektu zaliczeniowego (do ~1000 użytkowni
 | NFR-03 | Dokumentacja | Pełna specyfikacja OpenAPI 3.1 generowana z kodu, dostępna pod `/openapi/v1.json` i w interaktywnym UI; każdy endpoint ma opis, przykłady i kody odpowiedzi. |
 | NFR-04 | Bezpieczeństwo — hasła | Hasła hashowane przez ASP.NET Core Identity (PBKDF2); min. 8 znaków; blokada konta po 5 nieudanych logowaniach na 15 min. |
 | NFR-05 | Bezpieczeństwo — sesja | Krótkotrwały token dostępu (JWT, 15 min) i token odświeżania w ciasteczku `HttpOnly`, `Secure`, `SameSite=Strict`, z rotacją. |
-| NFR-06 | Bezpieczeństwo — autoryzacja | Autoryzacja oparta na rolach (User, Admin) i politykach właściciela zasobu; dostęp do czatu tylko dla stron transakcji, sprawdzany w hubie. |
+| NFR-06 | Bezpieczeństwo — autoryzacja | Autoryzacja oparta na rolach (User, Admin) i politykach właściciela zasobu; dostęp do każdej rozmowy wyłącznie dla dwóch zapisanych uczestników (właściciela oferty i zainteresowanego), sprawdzany po stronie API i huba SignalR; rozmowa może istnieć przed transakcją, a po akceptacji propozycji zostaje z nią powiązana. |
 | NFR-07 | Bezpieczeństwo — wejście | Walidacja wszystkich danych wejściowych (FluentValidation lub DataAnnotations); sprawdzanie typu MIME i rozmiaru zdjęć; usuwanie metadanych EXIF z lokalizacją. |
 | NFR-08 | Bezpieczeństwo — ogólne | HTTPS w środowisku docelowym, CORS tylko dla adresu frontendu, rate limiting na logowaniu, rejestracji i wysyłce wiadomości; sekrety w zmiennych środowiskowych, nie w repozytorium. |
 | NFR-09 | Prywatność | Dokładny adres widzi tylko druga strona zaakceptowanej transakcji; publicznie pozycja zaokrąglona. Użytkownik może usunąć konto (anonimizacja danych w historii). |
 | NFR-10 | Wydajność | Wyszukiwanie z filtrem odległości i paginacją odpowiada w p95 < 500 ms przy 10 000 ofert; wiadomość czatu dociera do odbiorcy w < 1 s. |
-| NFR-11 | Zdjęcia | Zdjęcia w MinIO; serwer generuje miniaturę (np. 400 px) przy uploadzie; przeglądarka pobiera je przez podpisane URL-e. |
+| NFR-11 | Zdjęcia | Zdjęcia są przechowywane w RustFS jako magazynie obiektowym zgodnym z API S3. Serwer waliduje pliki, usuwa metadane EXIF z lokalizacją i generuje miniaturę (np. 400 px) przy uploadzie. Przeglądarka pobiera pliki przez krótkotrwałe podpisane URL-e. Dla ofert ukrytych lub niedostępnych aplikacja nie wydaje nowych URL-i. |
 | NFR-12 | Dostępność | Frontend responsywny od 360 px szerokości; zgodność z WCAG 2.1 AA w zakresie kontrastu, etykiet formularzy i obsługi klawiaturą. |
 | NFR-13 | Lokalizacja | Interfejs w języku polskim; daty w strefie Europe/Warsaw na froncie, w UTC w bazie i API. |
 | NFR-14 | Niezawodność | Czat automatycznie wznawia połączenie po zerwaniu; wiadomości wysłane offline nie giną (ponowna próba lub komunikat błędu). Zadania w tle są idempotentne. |
-| NFR-15 | Logowanie i obserwowalność | Logi strukturalne (Serilog) z identyfikatorem korelacji żądania; zapisywane do konsoli i bazy, z retencją 30 dni; endpointy `/health` dla kontenerów. |
+| NFR-15 | Logowanie i obserwowalność | Logi strukturalne (Serilog) z identyfikatorem korelacji żądania. Poziomy Information i wyższe trafiają do konsoli, a Warning, Error i Fatal dodatkowo do PostgreSQL z retencją 30 dni. Dziennik audytu działa oddzielnie od logów technicznych. Kontenery udostępniają endpointy `/health`. |
 | NFR-16 | Utrzymywalność | Kod backendu w warstwach (Api, Application, Domain, Infrastructure); migracje EF Core w repozytorium; spójny styl (`dotnet format`, ESLint + Prettier). |
 | NFR-17 | Testy | Testy jednostkowe logiki domenowej i serwisów (xUnit), testy integracyjne API na prawdziwym PostgreSQL w kontenerze (WebApplicationFactory + Testcontainers), testy komponentów i hooków (Vitest + Testing Library). Cel: ≥ 70% pokrycia warstwy Application. |
-| NFR-18 | Wdrożenie | Całość startuje jednym `docker compose up`: api, web, postgres (PostGIS), minio, mailpit; dane przykładowe (seed) i konto administratora tworzone przy pierwszym starcie. |
+| NFR-18 | Wdrożenie | Całość startuje jednym `docker compose up`: api, web, postgres (PostGIS), rustfs, mailpit; dane przykładowe (seed) i konto administratora tworzone przy pierwszym starcie. Lokalne środowisko nie wymaga domeny ani zewnętrznego dostawcy poczty. |
 | NFR-19 | CI | Pipeline (np. GitHub Actions) buduje oba projekty, uruchamia testy i lintery przy każdym pull requeście. |
 | NFR-20 | Zgodność z OSM | Mapa wyświetla atrybucję OpenStreetMap; geokodowanie respektuje limit Nominatim (1 żądanie/s) przez cache i opóźnianie zapytań. |
 | NFR-21 | Skalowalność | API jest bezstanowe (sesja w JWT, dane w bazie), więc da się uruchomić kilka instancji za load balancerem. Wymagałoby to backplane'u SignalR (Redis) i blokady zadań w tle; w projekcie działa jedna instancja. |
